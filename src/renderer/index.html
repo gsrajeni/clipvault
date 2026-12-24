@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; connect-src 'self' ipc: http://ipc.localhost; img-src 'self' asset: http://asset.localhost data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; font-src 'self'" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>ClipVault</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar" data-tauri-drag-region>
+    <div class="search-wrap">
+      <span class="search-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+      </span>
+      <input id="search" type="text" placeholder="Search clipboard history…"
+             autocomplete="off" spellcheck="false" aria-label="Search clipboard history" />
+      <button id="clearSearch" class="icon-btn ghost" title="Clear search" hidden aria-label="Clear search">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+      </button>
+    </div>
+    <button id="captureBtn" class="icon-btn" title="Capture current clipboard">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+    </button>
+  </header>
+
+  <div class="toolbar">
+    <button id="pauseBtn" class="chip" title="Pause / resume capture">Pause</button>
+    <select id="filterSel" class="chip" title="Filter by type" aria-label="Filter">
+      <option value="all">All</option>
+      <option value="text">Text</option>
+      <option value="image">Images</option>
+    </select>
+    <select id="sortSel" class="chip" title="Sort order" aria-label="Sort">
+      <option value="newest">Newest</option>
+      <option value="oldest">Oldest</option>
+    </select>
+    <label class="chip check"><input type="checkbox" id="regexChk" /> regex</label>
+    <span class="spacer"></span>
+    <button id="undoBtn" class="chip" title="Undo last delete" hidden>Undo</button>
+    <button id="importBtn" class="chip" title="Import history from JSON">Import</button>
+    <button id="exportBtn" class="chip" title="Export history to JSON">Export</button>
+    <button id="settingsBtn" class="chip" title="Open settings">Settings</button>
+  </div>
+
+  <main id="list" class="list" role="listbox" aria-label="Clipboard history" tabindex="0"></main>
+
+  <footer class="footbar">
+    <span id="count" class="count">0 items</span>
+    <div class="foot-actions">
+      <button id="clearBtn" class="text-btn danger">Clear all</button>
+    </div>
+  </footer>
+
+  <div id="settingsModal" class="modal" hidden>
+    <div class="modal-backdrop"></div>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-label="Settings">
+      <div class="modal-head">
+        <h2>Settings</h2>
+        <button id="settingsClose" class="icon-btn" title="Close" aria-label="Close settings">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <div class="set-row">
+          <label class="set-label" for="setHotkey">Global shortcut</label>
+          <input id="setHotkey" type="text" spellcheck="false" placeholder="CommandOrControl+Shift+V" />
+          <span class="set-hint">Keys joined with + (for example Ctrl+Shift+V). Applied when you save.</span>
+        </div>
+        <label class="set-check"><input type="checkbox" id="setTop" /> Always on top</label>
+        <label class="set-check"><input type="checkbox" id="setBlur" /> Blur sensitive items until revealed</label>
+        <label class="set-check"><input type="checkbox" id="setPause" /> Pause capture</label>
+        <label class="set-check"><input type="checkbox" id="setStartup" /> Run ClipVault at startup</label>
+        <div class="set-row">
+          <label class="set-label" for="setMaxAge">Keep items for (days)</label>
+          <input id="setMaxAge" type="number" min="0" step="1" />
+          <span class="set-hint">0 keeps history forever. Pinned items are never purged.</span>
+        </div>
+        <div class="set-row">
+          <label class="set-label" for="setIgnore">Ignore patterns</label>
+          <textarea id="setIgnore" rows="3" spellcheck="false" placeholder="One regex per line, e.g. ^\d{6}$"></textarea>
+          <span class="set-hint">Copied text matching any pattern is never captured.</span>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button id="settingsSave" class="chip active">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" hidden></div>
+
+  <script src="bridge.js"></script>
+  <script src="renderer.js"></script>
+</body>
+</html>

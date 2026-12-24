@@ -1,0 +1,23 @@
+{
+  "name": "clipboard-history",
+  "productName": "ClipVault",
+  "version": "0.0.1-alpha",
+  "description": "Cross-platform clipboard history manager with instant search. Captures text and images, keeps them searchable, and lets you re-copy with one click or a global shortcut.",
+  "author": "ClipVault",
+  "license": "MIT",
+  "private": true,
+  "scripts": {
+    "dev": "tauri dev",
+    "build": "tauri build",
+    "build:bridge": "esbuild src/renderer/bridge-src.js --bundle --format=iife --target=es2020 --outfile=src/renderer/bridge.js --minify",
+    "icons": "tauri icon assets/icon.png",
+    "test": "cargo test --manifest-path src-tauri/Cargo.toml"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "^2.0.0"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.0.0",
+    "esbuild": "^0.25.0"
+  }
+}
