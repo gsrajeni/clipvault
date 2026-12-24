@@ -1,7 +1,7 @@
 /* System tray icon + dynamic menu (port of createTray()/updateTrayMenu()). */
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use tauri::menu::{IsMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
+use tauri::menu::{CheckMenuItem, IsMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::tray::{MouseButton, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager};
 
@@ -62,6 +62,19 @@ fn handle_menu_event(app: &AppHandle, id: &str) {
             update_tray_menu(app, &*state);
         }
         "show_hide" => crate::toggle_window(app),
+        "toggle_startup" => {
+            let state = app.state::<SharedState>();
+            let next = {
+                let mut st = state::get(&*state);
+                let cur = st.settings.get().run_at_startup;
+                st.settings
+                    .set_patch(&serde_json::json!({ "runAtStartup": !cur }));
+                st.settings.get().run_at_startup
+            };
+            crate::autostart::apply(next);
+            update_tray_menu(app, &*state);
+            crate::broadcast(app);
+        }
         "capture" => {
             let state = app.state::<SharedState>();
             crate::clipboard::snapshot_current(&*state);
@@ -110,10 +123,11 @@ fn handle_menu_event(app: &AppHandle, id: &str) {
 }
 
 pub fn build_menu(app: &AppHandle, state: &SharedState) -> tauri::Result<Menu<tauri::Wry>> {
-    let (paused, recent) = {
+    let (paused, startup_on, recent) = {
         let st = state::get(state);
         (
             st.settings.get().capture_paused,
+            st.settings.get().run_at_startup,
             st.store
                 .list()
                 .into_iter()
@@ -131,6 +145,14 @@ pub fn build_menu(app: &AppHandle, state: &SharedState) -> tauri::Result<Menu<ta
     let capture =
         MenuItem::with_id(app, "capture", "Capture current clipboard", true, None::<&str>)?;
     let clear = MenuItem::with_id(app, "clear", "Clear history", true, None::<&str>)?;
+    let startup_item = CheckMenuItem::with_id(
+        app,
+        "toggle_startup",
+        "Run at startup",
+        true,
+        startup_on,
+        None::<&str>,
+    )?;
     let sep2 = PredefinedMenuItem::separator(app)?;
     let quit = MenuItem::with_id(app, "quit", "Quit ClipVault", true, None::<&str>)?;
 
@@ -169,6 +191,7 @@ pub fn build_menu(app: &AppHandle, state: &SharedState) -> tauri::Result<Menu<ta
     items.push(&show);
     items.push(&capture);
     items.push(&clear);
+    items.push(&startup_item);
     items.push(&sep2);
     items.push(&quit);
     Menu::with_items(app, &items)

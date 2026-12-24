@@ -1,6 +1,6 @@
 [package]
 name = "clipvault"
-version = "0.0.1-alpha"
+version = "0.0.2-alpha"
 description = "Cross-platform clipboard history manager"
 authors = ["ClipVault"]
 edition = "2021"
