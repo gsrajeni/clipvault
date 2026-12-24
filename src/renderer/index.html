@@ -9,6 +9,9 @@
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
+  <div class="dragbar" data-tauri-drag-region title="Drag to move">
+    <span class="dragbar-pill" data-tauri-drag-region></span>
+  </div>
   <header class="topbar" data-tauri-drag-region>
     <div class="search-wrap">
       <span class="search-icon" aria-hidden="true">
@@ -37,16 +40,21 @@
       <option value="oldest">Oldest</option>
     </select>
     <label class="chip check"><input type="checkbox" id="regexChk" /> regex</label>
-    <span class="spacer"></span>
+    <span class="spacer" data-tauri-drag-region></span>
     <button id="undoBtn" class="chip" title="Undo last delete" hidden>Undo</button>
     <button id="importBtn" class="chip" title="Import history from JSON">Import</button>
     <button id="exportBtn" class="chip" title="Export history to JSON">Export</button>
     <button id="settingsBtn" class="chip" title="Open settings">Settings</button>
   </div>
 
+  <div id="axBanner" class="ax-banner" hidden>
+    <span>Auto-paste needs macOS Accessibility permission.</span>
+    <button id="axGrantBtn" class="chip active">Enable</button>
+  </div>
+
   <main id="list" class="list" role="listbox" aria-label="Clipboard history" tabindex="0"></main>
 
-  <footer class="footbar">
+  <footer class="footbar" data-tauri-drag-region>
     <span id="count" class="count">0 items</span>
     <div class="foot-actions">
       <button id="clearBtn" class="text-btn danger">Clear all</button>
@@ -66,7 +74,14 @@
         <div class="set-row">
           <label class="set-label" for="setHotkey">Global shortcut</label>
           <input id="setHotkey" type="text" spellcheck="false" placeholder="CommandOrControl+Shift+V" />
-          <span class="set-hint">Keys joined with + (for example Ctrl+Shift+V). Applied when you save.</span>
+          <span id="setHotkeyHint" class="set-hint">Keys joined with + (for example Ctrl+Shift+V). Applied when you save.</span>
+        </div>
+        <div id="setAxRow" class="set-row set-ax" hidden>
+          <div class="set-ax-line">
+            <span class="set-label">Auto-paste (Accessibility)</span>
+            <button id="setAxBtn" type="button" class="chip">Open Settings</button>
+          </div>
+          <span id="setAxStatus" class="set-hint">Required on macOS to paste into other apps.</span>
         </div>
         <label class="set-check"><input type="checkbox" id="setTop" /> Always on top</label>
         <label class="set-check"><input type="checkbox" id="setBlur" /> Blur sensitive items until revealed</label>

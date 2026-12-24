@@ -104,6 +104,14 @@ mod mac {
         }
     }
 
+    fn xml_escape(s: &str) -> String {
+        s.replace('&', "&amp;")
+            .replace('<', "&lt;")
+            .replace('>', "&gt;")
+            .replace('"', "&quot;")
+            .replace('\'', "&apos;")
+    }
+
     pub fn apply(enable: bool) -> bool {
         let Some(path) = agent_path() else {
             return false;
@@ -112,7 +120,7 @@ mod mac {
             let Ok(exe) = std::env::current_exe() else {
                 return false;
             };
-            let exe = exe.to_string_lossy().to_string();
+            let exe = xml_escape(&exe.to_string_lossy());
             let plist = format!(
                 r#"<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -130,13 +138,20 @@ mod mac {
 </plist>
 "#
             );
-            if std::fs::write(&path, plist).is_err() {
-                return false;
+            if let Some(parent) = path.parent() {
+                if std::fs::create_dir_all(parent).is_err() {
+                    return false;
+                }
             }
-            if let Some(uid) = uid() {
-                let _ = Command::new("launchctl")
-                    .args(["bootstrap", &format!("gui/{uid}"), path.to_string_lossy().as_ref()])
-                    .status();
+            // Only rewrite if missing or changed. Do NOT call `launchctl bootstrap`
+            // here: with RunAtLoad=true that spawns a duplicate instance immediately
+            // while ClipVault is already running. launchd loads ~/Library/LaunchAgents
+            // automatically at login.
+            let unchanged = std::fs::read_to_string(&path)
+                .map(|existing| existing == plist)
+                .unwrap_or(false);
+            if !unchanged && std::fs::write(&path, plist).is_err() {
+                return false;
             }
             true
         } else {

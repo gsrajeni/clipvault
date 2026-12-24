@@ -80,6 +80,18 @@ function fillRoundRect(buf, W, x, y, w, h, r, colorFn) {
     }
   }
 }
+function punchRoundRect(buf, W, x, y, w, h, r) {
+  const x0 = Math.max(0, Math.floor(x)), y0 = Math.max(0, Math.floor(y));
+  const x1 = Math.min(W, Math.ceil(x + w)), y1 = Math.min(W, Math.ceil(y + h));
+  for (let py = y0; py < y1; py++) {
+    for (let px = x0; px < x1; px++) {
+      if (inRoundedRect(px + 0.5, py + 0.5, x, y, w, h, r)) {
+        const i = (py * W + px) * 4;
+        buf[i] = 0; buf[i + 1] = 0; buf[i + 2] = 0; buf[i + 3] = 0;
+      }
+    }
+  }
+}
 
 // ---- Icon geometry (fractions of canvas) -----------------------------------
 function geometry(S) {
@@ -116,7 +128,7 @@ function render(size, mono) {
   fillRoundRect(buf, W, g.clip.x, g.clip.y, g.clip.w, g.clip.h, g.clip.r, clipColor);
   if (mono) {
     // punch the page area out so the silhouette reads as a clipboard stencil
-    fillRoundRect(buf, W, g.page.x, g.page.y, g.page.w, g.page.h, g.page.r, pageColor);
+    punchRoundRect(buf, W, g.page.x, g.page.y, g.page.w, g.page.h, g.page.r);
     // redraw text lines as solid black inside the punched page
     for (const l of g.lines) fillRoundRect(buf, W, l.x, l.y, l.w, l.h, l.r, lineColor);
   } else {

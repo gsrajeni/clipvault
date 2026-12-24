@@ -4,6 +4,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use tauri::tray::TrayIcon;
 
+use crate::paste::ForegroundTarget;
 use crate::settings::SettingsStore;
 use crate::store::Store;
 
@@ -14,13 +15,18 @@ pub const SHOW_GRACE_MS: u128 = 400;
 pub struct Inner {
     pub settings: SettingsStore,
     pub store: Store,
-    /// Win32 HWND that had focus before the palette opened (paste target).
-    pub last_fg_hwnd: Option<isize>,
+    /// Foreground window/app before the palette opened (Win32 HWND / macOS NSRunningApplication).
+    pub last_fg: Option<ForegroundTarget>,
     pub shown_at: u128,
     pub last_write_at: u128,
     pub last_text: String,
     pub last_image_hash: String,
     pub quitting: bool,
+    /// True while a native file dialog (import/export) is open so Focused(false)
+    /// does not auto-hide the palette behind it.
+    pub dialog_open: bool,
+    /// Whether we already triggered the macOS Accessibility prompt in this session.
+    pub prompted_accessibility: bool,
     /// Normalized (Tauri-syntax) hotkey currently registered.
     pub current_hotkey: String,
     pub tray: Option<TrayIcon>,

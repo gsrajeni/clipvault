@@ -19,6 +19,11 @@ function mapItems(items) {
   return (items || []).map(mapItem);
 }
 
+const initialPlatform =
+  typeof navigator !== 'undefined' && /Mac|Darwin/i.test(navigator.platform || navigator.userAgent || '')
+    ? 'darwin'
+    : 'win32';
+
 const bridge = {
   list: () => invoke('history_list').then(mapItems),
   copy: (id) => invoke('history_copy', { id }),
@@ -34,8 +39,12 @@ const bridge = {
   importHistory: () => invoke('history_import'),
   getSettings: () => invoke('settings_get'),
   setSettings: (patch) => invoke('settings_set', { patch }),
-  platform: 'win32',
+  hide: () => invoke('window_hide'),
+  accessibilityStatus: () => invoke('accessibility_status'),
+  accessibilityRequest: () => invoke('accessibility_request'),
+  platform: initialPlatform,
   onChanged: (cb) => listen('history:update', (e) => cb(mapItems(e.payload))),
+  onSettingsChanged: (cb) => listen('settings:update', (e) => cb(e.payload)),
 };
 
 window.clipvault = bridge;

@@ -11,6 +11,14 @@ use crate::state::{self, SharedState};
 /// report either state); collapse the pair into one toggle per physical click.
 static LAST_TRAY_TOGGLE_MS: AtomicU64 = AtomicU64::new(0);
 
+#[cfg(target_os = "macos")]
+fn mac_tray_template_icon() -> Option<tauri::image::Image<'static>> {
+    const PNG: &[u8] = include_bytes!("../../assets/trayTemplate.png");
+    let img = image::load_from_memory(PNG).ok()?.to_rgba8();
+    let (w, h) = img.dimensions();
+    Some(tauri::image::Image::new_owned(img.into_raw(), w, h))
+}
+
 pub fn create(app: &AppHandle, state: &SharedState) -> tauri::Result<()> {
     let menu = build_menu(app, state)?;
     let app_for_click = app.clone();
@@ -18,13 +26,17 @@ pub fn create(app: &AppHandle, state: &SharedState) -> tauri::Result<()> {
         .tooltip("ClipVault — clipboard history")
         .menu(&menu)
         .show_menu_on_left_click(false);
-    if let Some(icon) = app.default_window_icon() {
-        #[cfg(target_os = "macos")]
-        {
+    #[cfg(target_os = "macos")]
+    {
+        if let Some(icon) = mac_tray_template_icon() {
+            builder = builder.icon_templated(icon);
+        } else if let Some(icon) = app.default_window_icon() {
             builder = builder.icon_templated(icon.clone());
         }
-        #[cfg(not(target_os = "macos"))]
-        {
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        if let Some(icon) = app.default_window_icon() {
             builder = builder.icon(icon.clone());
         }
     }
@@ -63,6 +75,8 @@ fn handle_menu_event(app: &AppHandle, id: &str) {
                     .set_patch(&serde_json::json!({ "capturePaused": !paused }));
             }
             update_tray_menu(app, &*state);
+            drop(state);
+            crate::broadcast_settings(app);
         }
         "show_hide" => crate::toggle_window(app),
         "toggle_startup" => {
@@ -76,17 +90,21 @@ fn handle_menu_event(app: &AppHandle, id: &str) {
             };
             crate::autostart::apply(next);
             update_tray_menu(app, &*state);
+            drop(state);
             crate::broadcast(app);
+            crate::broadcast_settings(app);
         }
         "capture" => {
-            let state = app.state::<SharedState>();
-            crate::clipboard::snapshot_current(&*state);
-            drop(state);
             crate::clipboard::poll_force(app);
         }
         "clear" => {
             let state = app.state::<SharedState>();
-            state::get(&*state).store.clear();
+            {
+                let mut st = state::get(&*state);
+                st.store.clear();
+                st.last_text.clear();
+                st.last_image_hash.clear();
+            }
             drop(state);
             crate::broadcast(app);
         }
@@ -99,8 +117,9 @@ fn handle_menu_event(app: &AppHandle, id: &str) {
         other => {
             if let Some(idx) = other.strip_prefix("recent:") {
                 if let Ok(n) = idx.parse::<usize>() {
+                    let live_fg = crate::paste::get_foreground();
                     let state = app.state::<SharedState>();
-                    let (item, hwnd) = {
+                    let (item, fg) = {
                         let st = state::get(&*state);
                         (
                             st.store
@@ -108,16 +127,33 @@ fn handle_menu_event(app: &AppHandle, id: &str) {
                                 .into_iter()
                                 .filter(|i| i.item_type == "text")
                                 .nth(n),
-                            st.last_fg_hwnd,
+                            live_fg.or_else(|| st.last_fg.clone()),
                         )
                     };
                     drop(state);
                     if let Some(item) = item {
                         let state = app.state::<SharedState>();
-                        let _ = crate::clipboard::apply_to_clipboard(&item, &*state);
+                        let ok = crate::clipboard::apply_to_clipboard(&item, &*state);
+                        if ok && !crate::paste::is_accessibility_trusted() {
+                            let should_prompt = {
+                                let mut st = state::get(&*state);
+                                if !st.prompted_accessibility {
+                                    st.prompted_accessibility = true;
+                                    true
+                                } else {
+                                    false
+                                }
+                            };
+                            drop(state);
+                            if should_prompt {
+                                crate::paste::request_accessibility_permission();
+                            }
+                            return;
+                        }
                         drop(state);
-                        crate::hide_after_copy(app);
-                        crate::auto_paste(app.clone(), hwnd);
+                        if ok {
+                            crate::auto_paste(app.clone(), fg);
+                        }
                     }
                 }
             }

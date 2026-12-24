@@ -55,7 +55,7 @@ fn capture(app: &AppHandle, state: &SharedState, clipboard: &mut Clipboard, forc
         let h = store::hash_bytes(&png);
         let changed = {
             let mut st = state::get(state);
-            if h == st.last_image_hash {
+            if !force && h == st.last_image_hash {
                 false
             } else {
                 st.last_image_hash = h;
@@ -76,12 +76,12 @@ fn capture(app: &AppHandle, state: &SharedState, clipboard: &mut Clipboard, forc
         }
         let ignored = {
             let mut st = state::get(state);
-            if text == st.last_text {
+            if !force && text == st.last_text {
                 return;
             }
             st.last_text = text.clone();
             st.last_image_hash = String::new();
-            is_ignored(&text, &st.settings.get().ignore_patterns)
+            !force && is_ignored(&text, &st.settings.get().ignore_patterns)
         };
         if ignored {
             return;

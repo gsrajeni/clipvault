@@ -1,10 +1,45 @@
 /* IPC commands (port of registerIpc() in src/main.js). Command names map to
  * the renderer bridge: history_list <- 'history:list', etc. */
+use serde::Serialize;
 use tauri::{AppHandle, Manager, State};
 
 use crate::settings::Settings;
 use crate::state::{self, SharedState};
 use crate::store::Item;
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PasteResult {
+    pub ok: bool,
+    pub pasted: bool,
+    pub needs_accessibility: bool,
+}
+
+/// Ensures `dialog_open` is always reset when an async file dialog completes.
+struct DialogGuard {
+    app: AppHandle,
+}
+
+impl DialogGuard {
+    fn enter(app: &AppHandle) -> Self {
+        let state = app.state::<SharedState>();
+        state::get(&*state).dialog_open = true;
+        Self { app: app.clone() }
+    }
+}
+
+impl Drop for DialogGuard {
+    fn drop(&mut self) {
+        let state = self.app.state::<SharedState>();
+        state::get(&*state).dialog_open = false;
+        drop(state);
+        if let Some(win) = self.app.get_webview_window("main") {
+            if win.is_visible().unwrap_or(false) {
+                let _ = win.set_focus();
+            }
+        }
+    }
+}
 
 #[tauri::command]
 pub fn history_list(state: State<'_, SharedState>) -> Vec<Item> {
@@ -30,23 +65,56 @@ pub fn history_copy(app: AppHandle, state: State<'_, SharedState>, id: String) -
 /// Paste: copies the value AND sends a paste keystroke back to the app that
 /// had focus, so it lands in the field you were typing in.
 #[tauri::command]
-pub fn history_paste(app: AppHandle, state: State<'_, SharedState>, id: String) -> bool {
+pub fn history_paste(app: AppHandle, state: State<'_, SharedState>, id: String) -> PasteResult {
     crate::log::dlog(&format!("paste IPC id={}", id));
-    let (item, hwnd) = {
+    let (item, fg) = {
         let st = state::get(&*state);
         (
             st.store.list().into_iter().find(|i| i.id == id),
-            st.last_fg_hwnd,
+            st.last_fg.clone(),
         )
     };
     let Some(item) = item else {
         crate::log::dlog("paste IPC item not found");
-        return false;
+        return PasteResult {
+            ok: false,
+            pasted: false,
+            needs_accessibility: false,
+        };
     };
     let ok = crate::clipboard::apply_to_clipboard(&item, &*state);
-    crate::hide_after_copy(&app);
-    crate::auto_paste(app, hwnd);
-    ok
+    if !ok {
+        return PasteResult {
+            ok: false,
+            pasted: false,
+            needs_accessibility: false,
+        };
+    }
+    if !crate::paste::is_accessibility_trusted() {
+        let should_prompt = {
+            let mut st = state::get(&*state);
+            if !st.prompted_accessibility {
+                st.prompted_accessibility = true;
+                true
+            } else {
+                false
+            }
+        };
+        if should_prompt {
+            crate::paste::request_accessibility_permission();
+        }
+        return PasteResult {
+            ok: true,
+            pasted: false,
+            needs_accessibility: true,
+        };
+    }
+    crate::auto_paste(app, fg);
+    PasteResult {
+        ok: true,
+        pasted: true,
+        needs_accessibility: false,
+    }
 }
 
 #[tauri::command]
@@ -82,16 +150,18 @@ pub fn history_sensitive(
 
 #[tauri::command]
 pub fn history_clear(app: AppHandle, state: State<'_, SharedState>) -> bool {
-    state::get(&*state).store.clear();
+    {
+        let mut st = state::get(&*state);
+        st.store.clear();
+        st.last_text.clear();
+        st.last_image_hash.clear();
+    }
     crate::broadcast(&app);
     true
 }
 
 #[tauri::command]
 pub fn history_capture_now(app: AppHandle) -> Vec<Item> {
-    let state = app.state::<SharedState>();
-    crate::clipboard::snapshot_current(&*state);
-    drop(state);
     crate::clipboard::poll_force(&app);
     let state = app.state::<SharedState>();
     let items = state::get(&*state).store.list();
@@ -118,17 +188,23 @@ pub fn history_undo(app: AppHandle, state: State<'_, SharedState>) -> Option<Ite
 }
 
 #[tauri::command]
-pub fn history_export(app: AppHandle) -> Option<String> {
+pub async fn history_export(app: AppHandle) -> Option<String> {
     use tauri_plugin_dialog::DialogExt;
-    let path = app
-        .dialog()
+    let _guard = DialogGuard::enter(&app);
+    let (tx, rx) = std::sync::mpsc::channel();
+    app.dialog()
         .file()
         .set_title("Export history")
         .set_file_name("clipvault-export.json")
         .add_filter("JSON", &["json"])
-        .blocking_save_file()?
-        .into_path()
-        .ok()?;
+        .save_file(move |file_path| {
+            let _ = tx.send(file_path);
+        });
+    let file_path = tauri::async_runtime::spawn_blocking(move || rx.recv().ok().flatten())
+        .await
+        .ok()
+        .flatten()?;
+    let path = file_path.into_path().ok()?;
     let items = {
         let state = app.state::<SharedState>();
         let items = state::get(&*state).store.list();
@@ -140,16 +216,22 @@ pub fn history_export(app: AppHandle) -> Option<String> {
 }
 
 #[tauri::command]
-pub fn history_import(app: AppHandle) -> Option<usize> {
+pub async fn history_import(app: AppHandle) -> Option<usize> {
     use tauri_plugin_dialog::DialogExt;
-    let path = app
-        .dialog()
+    let _guard = DialogGuard::enter(&app);
+    let (tx, rx) = std::sync::mpsc::channel();
+    app.dialog()
         .file()
         .set_title("Import history")
         .add_filter("JSON", &["json"])
-        .blocking_pick_file()?
-        .into_path()
-        .ok()?;
+        .pick_file(move |file_path| {
+            let _ = tx.send(file_path);
+        });
+    let file_path = tauri::async_runtime::spawn_blocking(move || rx.recv().ok().flatten())
+        .await
+        .ok()
+        .flatten()?;
+    let path = file_path.into_path().ok()?;
     let Ok(raw) = std::fs::read_to_string(&path) else {
         return Some(0);
     };
@@ -196,6 +278,7 @@ pub fn settings_set(
         crate::autostart::apply(next.run_at_startup);
     }
     crate::broadcast(&app);
+    crate::broadcast_settings(&app);
     next
 }
 
@@ -213,4 +296,23 @@ pub fn app_platform() -> &'static str {
     {
         "linux"
     }
+}
+
+#[tauri::command]
+pub fn window_hide(app: AppHandle) {
+    crate::hide_palette(&app);
+}
+
+#[tauri::command]
+pub fn accessibility_status() -> bool {
+    crate::paste::is_accessibility_trusted()
+}
+
+#[tauri::command]
+pub fn accessibility_request() -> bool {
+    let trusted = crate::paste::request_accessibility_permission();
+    if !trusted {
+        crate::paste::open_accessibility_settings();
+    }
+    trusted
 }

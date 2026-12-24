@@ -111,7 +111,7 @@ pub fn normalize_hotkey(s: &str) -> String {
                 "control" | "ctrl" => "Ctrl".to_string(),
                 "alt" | "option" => "Alt".to_string(),
                 "shift" => "Shift".to_string(),
-                "super" | "win" | "meta" => "Win".to_string(),
+                "super" | "win" | "meta" => "Super".to_string(),
                 // Main keys: capitalize the first letter ("delete" -> "Delete").
                 // global-hotkey parses case-insensitively; this is cosmetic.
                 _ => {
@@ -184,5 +184,7 @@ mod tests {
         assert_eq!(normalize_hotkey("ctrl+alt+delete"), "Ctrl+Alt+Delete");
         assert_eq!(normalize_hotkey("CmdOrCtrl+Shift+V"), "CmdOrCtrl+Shift+V");
         assert_eq!(normalize_hotkey("Command+K"), "Cmd+K");
+        assert_eq!(normalize_hotkey("Option+Shift+V"), "Alt+Shift+V");
+        assert_eq!(normalize_hotkey("Meta+V"), "Super+V");
     }
 }

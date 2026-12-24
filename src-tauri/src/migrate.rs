@@ -11,10 +11,29 @@ pub fn run(app_data: &Path) {
     if app_data.join("history.json").exists() {
         return;
     }
-    let Some(appdata) = std::env::var_os("APPDATA") else {
-        return;
+    let old = {
+        #[cfg(windows)]
+        {
+            let Some(appdata) = std::env::var_os("APPDATA") else {
+                return;
+            };
+            std::path::PathBuf::from(appdata).join("ClipVault")
+        }
+        #[cfg(target_os = "macos")]
+        {
+            let Some(home) = std::env::var_os("HOME") else {
+                return;
+            };
+            std::path::PathBuf::from(home)
+                .join("Library")
+                .join("Application Support")
+                .join("ClipVault")
+        }
+        #[cfg(not(any(windows, target_os = "macos")))]
+        {
+            return;
+        }
     };
-    let old = Path::new(&appdata).join("ClipVault");
     if !old.join("history.json").exists() && !old.join("settings.json").exists() {
         return;
     }

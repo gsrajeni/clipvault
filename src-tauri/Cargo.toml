@@ -1,6 +1,6 @@
 [package]
 name = "clipvault"
-version = "0.0.2-alpha"
+version = "0.0.3-alpha"
 description = "Cross-platform clipboard history manager"
 authors = ["ClipVault"]
 edition = "2021"
@@ -35,7 +35,10 @@ windows = { version = "0.58", features = [
 ] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
+core-foundation = "0.10"
 core-graphics = "0.24"
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", default-features = false, features = ["NSRunningApplication", "NSWorkspace", "bitflags"] }
 
 [profile.release]
 panic = "abort"

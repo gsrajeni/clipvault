@@ -29,6 +29,12 @@ const setPause = $('#setPause');
 const setStartup = $('#setStartup');
 const setMaxAge = $('#setMaxAge');
 const setIgnore = $('#setIgnore');
+const setHotkeyHint = $('#setHotkeyHint');
+const axBanner = $('#axBanner');
+const axGrantBtn = $('#axGrantBtn');
+const setAxRow = $('#setAxRow');
+const setAxBtn = $('#setAxBtn');
+const setAxStatus = $('#setAxStatus');
 
 const ICONS = {
   image: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><polyline points="21 15 16 10 5 21"></polyline></svg>',
@@ -90,16 +96,24 @@ function svgIcon(html) {
   return span.firstElementChild;
 }
 
-function showToast(message, withUndo) {
+function showToast(message, action) {
   toastEl.textContent = '';
   const label = document.createElement('span');
   label.textContent = message;
   toastEl.appendChild(label);
-  if (withUndo) {
+  if (action === true) {
     const btn = document.createElement('button');
     btn.textContent = 'Undo';
     btn.addEventListener('click', async () => {
       await window.clipvault.undo();
+      hideToast();
+    });
+    toastEl.appendChild(btn);
+  } else if (action && action.label && typeof action.onClick === 'function') {
+    const btn = document.createElement('button');
+    btn.textContent = action.label;
+    btn.addEventListener('click', async () => {
+      await action.onClick();
       hideToast();
     });
     toastEl.appendChild(btn);
@@ -126,7 +140,8 @@ function render() {
     if (query) hint.textContent = 'Nothing in your history matches that search.';
     else {
       hint.textContent = 'Copy something, or press ';
-      const k1 = document.createElement('kbd'); k1.textContent = 'Ctrl/Cmd';
+      const k1 = document.createElement('kbd');
+      k1.textContent = window.clipvault.platform === 'darwin' ? 'Cmd' : 'Ctrl';
       const k2 = document.createElement('kbd'); k2.textContent = 'Shift+V';
       hint.append(k1, ' + ', k2, ' to open here.');
     }
@@ -285,7 +300,34 @@ function buildItem(item, selected, viewIndex) {
 
 // ---- actions ---------------------------------------------------------------
 async function copyItem(id) { await window.clipvault.copy(id); }
-async function pasteItem(id) { await window.clipvault.paste(id); }
+async function pasteItem(id) {
+  const res = await window.clipvault.paste(id);
+  if (res && res.needsAccessibility) {
+    await refreshAccessibility();
+    showToast('Copied! Enable Accessibility for auto-paste', {
+      label: 'Enable',
+      onClick: () => window.clipvault.accessibilityRequest(),
+    });
+  }
+}
+
+async function refreshAccessibility() {
+  if (window.clipvault.platform !== 'darwin') {
+    axBanner.hidden = true;
+    setAxRow.hidden = true;
+    return;
+  }
+  try {
+    const trusted = await window.clipvault.accessibilityStatus();
+    axBanner.hidden = !!trusted;
+    setAxRow.hidden = false;
+    setAxStatus.textContent = trusted
+      ? 'Granted — clicking an item pastes directly into the active app.'
+      : 'Not granted — items copy to clipboard, but macOS blocks auto-paste until enabled.';
+    setAxBtn.textContent = trusted ? 'Granted' : 'Grant access';
+    setAxBtn.classList.toggle('active', !trusted);
+  } catch (_) {}
+}
 
 async function refresh() {
   items = (await window.clipvault.list()) || [];
@@ -303,6 +345,10 @@ function setClearArmed(armed) {
 function openSettings() {
   const s = settings || {};
   setHotkey.value = s.hotkey || '';
+  if (setHotkeyHint) {
+    const ex = window.clipvault.platform === 'darwin' ? 'Cmd+Shift+V' : 'Ctrl+Shift+V';
+    setHotkeyHint.textContent = `Keys joined with + (for example ${ex}). Applied when you save.`;
+  }
   setTop.checked = s.alwaysOnTop !== false;
   setBlur.checked = s.sensitiveBlur !== false;
   setPause.checked = !!s.capturePaused;
@@ -311,6 +357,7 @@ function openSettings() {
   setIgnore.value = (s.ignorePatterns || []).join('\n');
   settingsModal.hidden = false;
   settingsOpen = true;
+  refreshAccessibility();
   setHotkey.focus();
   setHotkey.select();
 }
@@ -369,6 +416,14 @@ settingsBtn.addEventListener('click', openSettings);
 settingsClose.addEventListener('click', closeSettings);
 settingsSave.addEventListener('click', saveSettings);
 settingsModal.querySelector('.modal-backdrop').addEventListener('click', closeSettings);
+axGrantBtn.addEventListener('click', async () => {
+  await window.clipvault.accessibilityRequest();
+  await refreshAccessibility();
+});
+setAxBtn.addEventListener('click', async () => {
+  await window.clipvault.accessibilityRequest();
+  await refreshAccessibility();
+});
 
 clearBtn.addEventListener('click', async () => {
   if (!clearArmed) { setClearArmed(true); return; }
@@ -387,8 +442,9 @@ document.addEventListener('keydown', (e) => {
   const inField = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
   const view = filtered();
 
-  // Number quick-paste only when not typing in a field.
-  if (!inField && e.key >= '1' && e.key <= '9') {
+  // Number quick-paste: Cmd/Ctrl+1..9 works anywhere, bare 1..9 when not in a field.
+  const quickMod = window.clipvault.platform === 'darwin' ? e.metaKey : e.ctrlKey;
+  if ((!inField || (quickMod && !e.shiftKey && !e.altKey)) && e.key >= '1' && e.key <= '9') {
     const idx = Number(e.key) - 1;
     if (idx < view.length) { e.preventDefault(); pasteItem(view[idx].id); }
     return;
@@ -397,7 +453,10 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'ArrowDown') { e.preventDefault(); selectedIndex = Math.min(view.length - 1, selectedIndex + 1); render(); scrollToSelected(); }
   else if (e.key === 'ArrowUp') { e.preventDefault(); selectedIndex = Math.max(0, selectedIndex - 1); render(); scrollToSelected(); }
   else if (e.key === 'Enter') { if (selectedIndex >= 0 && selectedIndex < view.length) { e.preventDefault(); pasteItem(view[selectedIndex].id); } }
-  else if (e.key === 'Escape') { if (query) { searchInput.value = ''; query = ''; render(); } }
+  else if (e.key === 'Escape') {
+    if (query) { searchInput.value = ''; query = ''; render(); }
+    else { window.clipvault.hide(); }
+  }
 });
 
 function scrollToSelected() {
@@ -405,11 +464,16 @@ function scrollToSelected() {
   if (sel) sel.scrollIntoView({ block: 'nearest' });
 }
 
-window.addEventListener('focus', () => { if (!settingsOpen) searchInput.focus(); });
+window.addEventListener('focus', () => {
+  if (!settingsOpen) searchInput.focus();
+  refreshAccessibility();
+});
 window.clipvault.onChanged((next) => { items = next || []; render(); });
+window.clipvault.onSettingsChanged((next) => { if (next) { settings = next; render(); } });
 
 (async () => {
   settings = await window.clipvault.getSettings();
   await refresh();
+  await refreshAccessibility();
   searchInput.focus();
 })();
