@@ -38,9 +38,9 @@ jobs:
           prerelease: ${{ contains(github.ref_name, 'beta') || contains(github.ref_name, 'rc') }}
 
   macos:
-    runs-on: macos-latest
-    # macOS arm64 runners are currently unreliable (jobs get cancelled in
-    # queue with no steps run); keep this non-blocking so releases stay green.
+    # Explicit label: the shared macos-latest (M1) pool kept cancelling jobs in
+    # queue; macos-15 is a distinct arm64 image pool.
+    runs-on: macos-15
     continue-on-error: true
     steps:
       - uses: actions/checkout@v4
