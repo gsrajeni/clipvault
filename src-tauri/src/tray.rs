@@ -19,11 +19,14 @@ pub fn create(app: &AppHandle, state: &SharedState) -> tauri::Result<()> {
         .menu(&menu)
         .show_menu_on_left_click(false);
     if let Some(icon) = app.default_window_icon() {
-        builder = builder.icon(icon.clone());
-    }
-    #[cfg(target_os = "macos")]
-    {
-        builder = builder.icon_as_template(true);
+        #[cfg(target_os = "macos")]
+        {
+            builder = builder.icon_templated(icon.clone());
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            builder = builder.icon(icon.clone());
+        }
     }
     let tray = builder
         .on_tray_icon_event(move |_tray, event| {

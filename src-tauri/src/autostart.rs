@@ -112,6 +112,7 @@ mod mac {
             let Ok(exe) = std::env::current_exe() else {
                 return false;
             };
+            let exe = exe.to_string_lossy().to_string();
             let plist = format!(
                 r#"<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
