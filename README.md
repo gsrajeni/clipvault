@@ -12,6 +12,7 @@ A cross-platform **clipboard history manager with instant search** for macOS and
 - **Global shortcut** `Ctrl+Shift+V` (Windows) / `Cmd+Shift+V` (macOS) opens the palette near your cursor.
 - **Tray / menu-bar icon** to open, capture, clear, or quit.
 - **Runs at startup** — launches when you sign in; toggle it in Settings anytime.
+- **Settings panel** — the toolbar `Settings` button: shortcut, run-at-startup, always-on-top, blur, pause, retention and exclusion rules. Changes apply immediately.
 - **Pin** frequently-used snippets so they stay on top and are never auto-evicted.
 - **Delete** individual items or **clear all** (with a confirm step).
 - **Keyboard navigation**: `↑` / `↓` to move, `Enter` to copy, `Esc` to clear the search.
@@ -34,6 +35,15 @@ These close the gaps competitors leave open:
 - **Import / export** — back up or merge history as JSON.
 - **Tray quick-paste** — a "Recent" submenu pastes the top items without opening the palette.
 - **Customizable hotkey, always-on-top & run-at-startup** — stored in settings.
+
+## Install
+
+Download the latest build from [GitHub Releases](https://github.com/gsrajeni/clipvault/releases):
+
+- **Windows** — `ClipVault_<ver>_x64-setup.exe`: NSIS installer, installs for your user (no admin rights needed).
+- **macOS** — `ClipVault_<ver>_<arch>.dmg`: drag to Applications. Builds are unsigned, so on first launch right-click → Open.
+
+On first launch ClipVault migrates history from an older ClipVault install automatically and registers itself to run at login — turn that off anytime in Settings → *Run ClipVault at startup*.
 
 ## Run it in development
 
@@ -66,6 +76,9 @@ Build on the OS you're targeting (macOS apps must be built on macOS). Unsigned m
 - `src-tauri/src/store.rs` — persistent, de-duplicated history store (text + images on disk).
 - `src-tauri/src/paste.rs` — paste-keystroke injection (Win32 `SendInput` / macOS `CGEvent`).
 - `src-tauri/src/commands.rs` — the IPC surface the UI calls.
+- `src-tauri/src/settings.rs` — persisted settings (`settings.json`) plus shortcut normalization.
+- `src-tauri/src/autostart.rs` — run-at-login registration (Windows Run key, macOS LaunchAgent).
+- `src-tauri/src/migrate.rs` — one-time import of history from older ClipVault installs.
 - `src/renderer/` — the search UI (HTML/CSS/JS, no framework) plus `bridge-src.js`, a thin shim that exposes the same API the UI expects.
 
 Clipboard changes are detected by lightweight polling (neither platform exposes a reliable clipboard-change event). Captured items are de-duplicated by content hash; images are downscaled and saved under your app data folder. History from an older ClipVault install is migrated automatically on first launch.
