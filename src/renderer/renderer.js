@@ -323,7 +323,7 @@ async function refreshAccessibility() {
     setAxRow.hidden = false;
     setAxStatus.textContent = trusted
       ? 'Granted — clicking an item pastes directly into the active app.'
-      : 'Not granted — items copy to clipboard, but macOS blocks auto-paste until enabled.';
+      : 'Not granted — if already enabled after an update, remove (−) and re-add ClipVault in Accessibility, then reopen.';
     setAxBtn.textContent = trusted ? 'Granted' : 'Grant access';
     setAxBtn.classList.toggle('active', !trusted);
   } catch (_) {}
